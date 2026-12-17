@@ -1,6 +1,7 @@
 import {createClient} from '@supabase/supabase-js';
 import postgres from 'postgres';
 import {execute} from './repository.js';
+import {deliverInvitation} from './invitation.js';
 
 const env=(name:string)=>Deno.env.get(name)||'';
 const url=env('SUPABASE_URL');
@@ -18,8 +19,10 @@ Deno.serve(async req=>{
   const token=req.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1];
   if(!token)return reply({error:'Silakan masuk.'},401);
   const {data:{user},error}=await auth.auth.getUser(token);
-  const google=user?.identities?.find(i=>i.provider==='google' && i.identity_data?.email_verified===true && i.identity_data?.email?.toLowerCase()===user?.email?.toLowerCase());
-  if(error || !user?.email || !google || user.is_anonymous)return reply({error:'Masuk dengan akun Google terverifikasi.'},401);
+  const emailIdentity = user?.identities?.some(identity => identity.provider === 'email');
+  if (error || !user?.email || !emailIdentity || !user.email_confirmed_at || user.is_anonymous) {
+    return reply({error:'Masuk dengan email dan password yang sudah dikonfirmasi.'},401);
+  }
   let input;
   try {input=await req.json()} catch{return reply({error:'Permintaan JSON tidak valid.'},400)}
   if(!input || !/^[a-zA-Z][a-zA-Z0-9]{0,48}$/.test(input.action) || Object.hasOwn(Object.prototype,input.action) || !input.p || typeof input.p!=='object' || Array.isArray(input.p))return reply({error:'Permintaan tidak valid.'},400);
@@ -28,6 +31,20 @@ Deno.serve(async req=>{
     const actor={uid:user.id,email:user.email.toLowerCase(),roomId:input.room||'',expires:claims.exp*1000};
     const config={url:env('RK_PUBLIC_URL')||url,key:env('RK_PUBLISHABLE_KEY')||key};
     const data=await pool.begin(tx=>execute((sql:string,args=[])=>tx.unsafe(sql,args),actor,input.action,input.p,config));
+    if(data?.invitationEmail){
+      const invitation=await deliverInvitation({
+        email:data.invitationEmail, appUrl:env('RK_APP_URL'),
+        explicit:input.action==='inviteEmployee',
+        invite:(email:string,redirectTo:string)=>{
+          const admin=createClient(url,env('SUPABASE_SERVICE_ROLE_KEY'),{
+            auth:{autoRefreshToken:false,persistSession:false}
+          });
+          return admin.auth.admin.inviteUserByEmail(email,{redirectTo});
+        },
+        recover:(email:string,redirectTo:string)=>auth.auth.resetPasswordForEmail(email,{redirectTo})
+      });
+      return reply({data:{id:data.id,invitation}});
+    }
     return reply({data});
   }catch(e){
     if(e instanceof Error && e.constructor===Error)return reply({error:e.message},400);

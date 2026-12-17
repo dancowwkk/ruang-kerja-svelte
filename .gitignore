@@ -11,3 +11,4 @@ backups/
 *.xlsx
 *.pem
 *.key
+.firebase/

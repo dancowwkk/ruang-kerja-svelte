@@ -1,6 +1,6 @@
 # Ruang Kerja
 
-Aplikasi operasional Vilacation menggunakan Svelte 5 dan Vite. Login menggunakan Google melalui Supabase Auth. Edge Function memeriksa akun terdaftar, ruang kerja, dan izin tindakan. Data dan isi lampiran disimpan di PostgreSQL privat milik proyek Supabase. Wiki menyimpan tautan Google Docs, Sheets, atau Drive. Pemilik dokumen tetap mengatur izin file di Google.
+Aplikasi operasional Vilacation menggunakan Svelte 5 dan Vite. Login menggunakan email dan password melalui Supabase Auth. Edge Function memeriksa akun terdaftar, ruang kerja, dan izin tindakan. Data dan isi lampiran disimpan di PostgreSQL privat milik proyek Supabase. Wiki menyimpan tautan Google Docs, Sheets, atau Drive. Pemilik dokumen tetap mengatur izin file di Google.
 
 ## Mulai di Mac
 
@@ -45,9 +45,7 @@ npx supabase secrets set --env-file .env.functions.local
 npx supabase functions deploy ruang-kerja
 ```
 
-Di **Supabase → Authentication → Sign In / Providers → Google**, aktifkan Google dan isi OAuth client ID serta client secret dari Google Cloud. Pada OAuth client bertipe Web application di Google Cloud, daftarkan callback Supabase yang ditampilkan pada halaman provider. Untuk proyek hosted, formatnya `https://PROJECT_REF.supabase.co/auth/v1/callback`. Untuk OAuth consent bertipe External dan masih Testing, daftarkan email penguji. Di **Authentication → URL Configuration**, izinkan `http://localhost:5173/` dan alamat produksi saat tersedia. Akun Gmail pribadi dapat digunakan selama didaftarkan oleh Master.
-
-Edge Function memverifikasi bearer token melalui Supabase Auth dan mencocokkan email Google terverifikasi, UID, akun aktif, dan peran pada setiap permintaan. Pemeriksaan JWT lama di gateway dikonfigurasi off agar token signing key baru diperiksa oleh Auth di dalam fungsi. Untuk pengembangan backend sepenuhnya lokal, jalankan Docker, set `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` di shell, lalu `npx supabase start` dan `npx supabase functions serve ruang-kerja --env-file .env.functions.local`. Ambil API URL, kunci publik, dan database URL lokal dari `npx supabase status`. Daftarkan callback Google lokal yang sesuai, biasanya `http://127.0.0.1:54321/auth/v1/callback`. Saat menguji lokal, arahkan seluruh konfigurasi ke instance lokal tersebut.
+Di Supabase Authentication, aktifkan Email, Allow new users to sign up dan Confirm email. Daftarkan URL aplikasi di URL Configuration. Gunakan SMTP sendiri untuk pengiriman email konfirmasi ke staf. Di aplikasi pilih Daftar, konfirmasi email lalu masuk. Master mendaftarkan email dan penugasan karyawan di Pengaturan. Untuk uji lokal dengan Docker gunakan `npx supabase start` dan `npx supabase functions serve ruang-kerja --env-file .env.functions.local`.
 
 ## Master dan data awal
 
@@ -90,7 +88,7 @@ Hubungkan repo ke hosting statis pilihanmu, atau unggah isi `dist/` hasil build.
 
 ## Pengujian lokal
 
-`npm test` memakai PostgreSQL lokal dalam proses (PGlite) dan migrasi SQL proyek. Uji mencakup identitas, hak ruang, absensi, Wiki, review, notifikasi, akses lampiran, transaksi booking dan isolasi status online. Pengujian Google OAuth sungguhan, distribusi email karyawan dan DNS memerlukan konfigurasi proyek tujuan.
+`npm test` memakai PostgreSQL lokal dalam proses (PGlite) dan migrasi SQL proyek. Uji mencakup identitas, hak ruang, absensi, Wiki, review, notifikasi, akses lampiran, transaksi booking dan isolasi status online. Pengujian login email OAuth sungguhan, distribusi email karyawan dan DNS memerlukan konfigurasi proyek tujuan.
 
 ## Struktur
 

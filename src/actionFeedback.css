@@ -1,0 +1,53 @@
+.rk-feedback-stack {
+  position: fixed;
+  inset: auto max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) auto;
+  z-index: 10000;
+  display: grid;
+  gap: .5rem;
+  width: min(23rem, calc(100vw - 2rem));
+  max-height: 48dvh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.rk-feedback-card {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: .7rem;
+  padding: .8rem .9rem;
+  border: 1px solid #47634f;
+  border-radius: .85rem;
+  background: #17231e;
+  color: white;
+  font: 500 .94rem/1.45 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.rk-feedback-mark {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  color: #15201b;
+  background: #b9f44c;
+  font-weight: 800;
+}
+.rk-feedback-card[data-tone="warning"] .rk-feedback-mark { background: #ffd17b; }
+.rk-feedback-card[data-tone="error"] .rk-feedback-mark { background: #ffada5; }
+.rk-feedback-card button.rk-feedback-close {
+  width: 2rem;
+  height: 2rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: white;
+  background: transparent;
+  font: 1.4rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}

@@ -41,6 +41,36 @@ test('Alur aplikasi dengan transaksi PostgreSQL lokal',async t=>{
    await assert.rejects(call('settings',{},staff),/ditolak/);
    assert.ok((await call('settings',{},master)).roles.length);
  });
+ await t.test('Undangan terbatas pada profil terdaftar di ruang Master',async()=>{
+   const email='baru@example.org';
+   const p={kind:'employee',email,name:'Karyawan Baru',role:'Karyawan',division:'PUSAT',outlet:'OUT-01',requestId:randomUUID()};
+   const first=await call('configure',p,master);
+   assert.equal(first.invitationEmail,email);
+   assert.equal((await call('configure',p,master)).invitationEmail,undefined);
+   assert.equal((await call('inviteEmployee',{id:first.id,email:'lain@example.org'},master)).invitationEmail,email);
+   await assert.rejects(call('inviteEmployee',{id:first.id},staff),/ditolak|Master/);
+   await assert.rejects(call('inviteEmployee',{id:'missing'},master),/ditolak/);
+ });
+ await t.test('Koreksi alamat Master mempertahankan profil dan mencabut akses alamat lama',async()=>{
+   const previous='salah@example.org',email='benar@example.org';
+   const profile=await send('configure',{kind:'employee',email:previous,name:'Direktur Dua',
+     role:'Owner',division:'PUSAT',outlet:'OUT-01',companyWide:true},master);
+   const former={uid:randomUUID(),email:previous,roomId:'',expires:actor.expires};
+   await call('workspaceEntry',{},former);
+   const correction={kind:'correctEmail',user:profile.id,previous,email,requestId:randomUUID()};
+   await assert.rejects(call('configure',correction,staff),/ditolak|Master/);
+   await assert.rejects(call('configure',{...correction,email:actor.email},master),/terdaftar/);
+   const me=(await call('bootstrap',{},master)).profile.id;
+   await assert.rejects(call('configure',{...correction,user:me,previous:actor.email},master),/Master/);
+   assert.equal((await call('configure',correction,master)).id,profile.id);
+   assert.equal((await call('configure',correction,master)).id,profile.id);
+   await assert.rejects(call('configure',{...correction,requestId:randomUUID()},master),/berubah/);
+   await assert.rejects(call('workspaceEntry',{},former),/terdaftar/);
+   const updated=await call('workspaceEntry',{},{...former,uid:randomUUID(),email});
+   assert.equal(updated.name,'Direktur Dua');
+   assert.ok(updated.rooms.some(room=>room.id==='Owner'));
+   assert.equal((await call('inviteEmployee',{id:profile.id},master)).invitationEmail,email);
+ });
  await t.test('Wiki tersimpan, dapat dimuat ulang dan dihapus',async()=>{
    wiki=await send('wikiSave',{title:'Panduan',url:'https://docs.google.com/document/d/abcd12345/edit',audience:'all'},staff);
    assert.equal((await call('wikiDetail',{id:wiki.id},staff)).title,'Panduan');

@@ -366,7 +366,7 @@ export function changesData(action){
 }
 export function readKinds(action,room){
   const auth=['WorkspaceLogins','Settings','Outlets','Users','Employees','Divisions','Permissions','Assignments','Attendance','Overtime','StaffPositions','OrgPositions'];
-  if(action==='workspaceEntry'||action==='onlineTicket')return auth;
+  if(['workspaceEntry','onlineTicket','inviteEmployee'].includes(action))return auth;
   if(['wikiList','wikiDetail','wikiPeople'].includes(action))return [...auth,...WIKI_TABLES];
   if(action==='notifications'||action==='readNotification')return [...auth,...NOTICE_TABLES,...(room==='Finance'?['OtaBookings','OtaShares','Documents']:[])];
   if(action==='taskPage'||action==='reviewQueue')return [...auth,...TASK_PAGE_TABLES,'TaskReviews'];
@@ -378,7 +378,7 @@ export function dispatch(db, actor, action, p){
   const write=changesData(action) && action!=='readNotification';
   const work=()=>{
     const link=unique_(db.WorkspaceLogins,actor.email);
-    check_(link,'Akses ditolak. Minta Master mendaftarkan email Google ini.');
+    check_(link,'Akses ditolak. Minta Master mendaftarkan email ini.');
     const actorRef={id:link.user, email:actor.email, roomId:actor.roomId, version:get_(db,'Users',link.user).authVersion, expires:actor.expires};
     const user=typeof actorRef==='string'?actorRef:actorRef.id;let u=identity_(db,user);
     if(typeof actorRef!=='string')check_(unique_(db.WorkspaceLogins,actorRef.email)?.user===user && get_(db,'Users',user).authVersion===actorRef.version,'SESI: Akses berubah. Silakan masuk kembali.');
@@ -444,9 +444,23 @@ export function dispatch(db, actor, action, p){
         replayScope_(db,u,action,p,JSON.parse(old.response));return JSON.parse(old.response);
       }
       const r=run();put_(db,'OperationKeys',{id:key,actor:u.id,action,digest:signature,entity:r.id||action,response:JSON.stringify(r)});
+      // Return the delivery instruction only on the first successful registration.
+      if(action==='configure' && ['employee','linkEmail'].includes(p.kind) && u.roomId==='Owner'){
+        const email=db.WorkspaceLogins.find(link=>link.user===r.id)?.id;
+        if(email && get_(db,'Users',r.id).active)return {...r,invitationEmail:email};
+      }
       return r;
     }
     switch(action){
+      case 'inviteEmployee':{
+        must_(db,u,'cms');
+        check_(u.roomId==='Owner','Kirim undangan dari ruang Master.');
+        const employee=get_(db,'Users',p.id);
+        check_(employee.active,'Karyawan sudah nonaktif.');
+        const email=db.WorkspaceLogins.find(link=>link.user===employee.id)?.id;
+        check_(email,'Hubungkan email karyawan terlebih dahulu.');
+        return {id:employee.id,invitationEmail:email};
+      }
       case 'bootstrap':{const result=bootstrap_(db,u);if(typeof actorRef!=='string'){result.profile.email=actorRef.email;result.notices=noticesPage_(roomNotices_(db,u),1);result.online=db.online.public;}return result;}
       case 'accuratePreview':return accurateImport_(db,u,p,false);
       case 'wikiList':case 'wikiDetail':case 'wikiPeople':
@@ -806,6 +820,22 @@ function cmsView_(db,u){
 }
 function cmsSave_(db,u,p){
   must_(db,u,'cms');let table,row;
+  if(p.kind==='correctEmail'){
+    check_(u.roomId==='Owner' && u.id!==p.user,'Perubahan email ini memerlukan Master lain.');
+    const employee=get_(db,'Users',p.user);
+    const old=db.WorkspaceLogins.find(link=>link.user===employee.id);
+    check_(old && old.id===p.previous,'Email sudah berubah. Muat ulang Pengaturan.');
+    const email=validateEmail(p.email);
+    check_(email!==old.id,'Alamat baru masih sama.');
+    check_(!unique_(db.WorkspaceLogins,email) && !db.Users.some(x=>x.id!==employee.id && x.username===email),'Alamat email sudah terdaftar.');
+    db.removedLogin=old;
+    db.WorkspaceLogins.splice(db.WorkspaceLogins.indexOf(old),1);
+    put_(db,'WorkspaceLogins',{id:email,user:employee.id});
+    put_(db,'Users',{...employee,username:employee.username===old.id?email:employee.username,
+      authVersion:Number(employee.authVersion)+1});
+    audit_(db,u,'Ubah email karyawan',employee.id,JSON.stringify({before:old.id,after:email}));
+    return {id:employee.id};
+  }
   if(p.kind==='employee' || p.kind==='linkEmail'){
     const email=validateEmail(p.email);
     check_(!unique_(db.WorkspaceLogins,email),'Alamat email sudah terdaftar.');
@@ -816,7 +846,7 @@ function cmsSave_(db,u,p){
       check_(!db.WorkspaceLogins.some(l=>l.user===staff.id),'Profil sudah terhubung.');
       put_(db,'WorkspaceLogins',{id:email,user:staff.id});id=staff.id;
     }
-    audit_(db,u,'Daftar akun Google',id,email);return {id};
+    audit_(db,u,'Daftar akun karyawan',id,email);return {id};
   }
   if(p.kind==='company'||p.kind==='schedule'){
     const schedule=()=>({workStart:unique_(db.Settings,'shiftStart')?.value||'',workEnd:unique_(db.Settings,'shiftEnd')?.value||''});

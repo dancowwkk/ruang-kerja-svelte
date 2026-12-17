@@ -1,4 +1,5 @@
 import {mount,unmount} from 'svelte';
+import {actionSucceeded, clearFeedback, showFeedback} from './actionFeedback.js';
 import Kanban from './Kanban.svelte';
 import Wiki from './Wiki.svelte';
 import WikiForm from './WikiForm.svelte';
@@ -30,22 +31,39 @@ const empty=text=>'<p class="empty">'+esc(text)+'</p>';
 const filt=()=>({from:$('fromFilter').value,to:$('toFilter').value,outlet:$('outletFilter').value});
 async function rpc(action,p={}) {
   const generation=roomGeneration;
+  const feedback = Boolean(p.requestId) || action === 'inviteEmployee';
   try {
     const value=await invoke(action,p,room?.id||'');
     if(generation!==roomGeneration) throw Error('Ruang kerja sudah berganti.');
+    if(feedback)actionSucceeded(action,p,value);
     return value;
   } catch(e) {
     const m=(e.message||String(e)).replace(/^(Exception: |Error: )+/,'');
     if(generation===roomGeneration){
+      if(feedback)showFeedback(m, 'error');
       if(m.includes('SESI:'))signedOut(m);
       else if(m.includes('ABSEN_HARI_INI'))login();
     }
     throw Error(m);
   }
 }
+function roomPreference(value) {
+  if (!sessionToken) return '';
+  const key = 'rk.activeRoom.' + sessionToken;
+  try {
+    if (value === undefined) return sessionStorage.getItem(key) || '';
+    if (value) sessionStorage.setItem(key, value);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // Room selection still works when browser storage is unavailable.
+  }
+  return '';
+}
 function signedOut(message=''){
+  roomPreference('');
   resetNotices();stopOnline();
   roomGeneration++;room=null;roomEntry=null;$('roomPicker').hidden=true;if($('dailyGate').open)$('dailyGate').close();epoch++;sessionToken='';$('inspector').innerHTML='';currentDetail=null;currentWork=null;cms={};workOpts={};$('dialogBody').innerHTML='';$('dialogTitle').textContent='';closeModal();$('shell').hidden=true;$('gate').hidden=false;$('gateText').textContent=message;pending.clear();ctx=null;$('body').innerHTML='';$('printArea').innerHTML='';
+  clearFeedback();
 }
 
 async function change(action,p){
@@ -110,7 +128,16 @@ async function login(){
       $('dailySubmit').textContent=g.open?'Absen Pulang shift sebelumnya':'Absen Masuk';
       $('dailySubmit').disabled=!g.units.length;
       if(!d.open)d.showModal();
-    }else{if(d.open)d.close();$('roomCards').querySelector?.('button')?.focus();}
+    } else {
+      if (d.open) d.close();
+      const previous = roomPreference();
+      if (previous && entry.rooms.some(item => item.id === previous)) {
+        await enterRoom(previous);
+      } else {
+        roomPreference('');
+        $('roomCards').querySelector?.('button')?.focus();
+      }
+    }
   }catch(e){if(generation===roomGeneration)signedOut(e.message);}
 }
 async function enterRoom(id){
@@ -130,11 +157,22 @@ async function enterRoom(id){
     $('roomPicker').hidden=true;$('shell').hidden=false;
     paintNotices(data.notices);
     startOnline(data.online,data.profile.id,selected.label);
+    roomPreference(selected.id);
     await navigate('home');
-  }catch(e){if(generation===roomGeneration){room=null;$('roomStatus').textContent=e.message;}}
+  } catch(e) {
+    if (generation === roomGeneration) {
+      roomPreference('');
+      clearRoom();
+      $('roomPicker').hidden = false;
+      $('roomStatus').textContent = e.message;
+    }
+  }
 }
 $('roomCards').onclick=e=>{const el=e.target.closest('[data-room]');if(el)enterRoom(el.dataset.room);};
-$('switchRoom').onclick=login;
+$('switchRoom').onclick=()=>{
+  roomPreference('');
+  login();
+};
 $('dailyGate').oncancel=e=>e.preventDefault();
 $('dailyOvertime').onclick=()=>guarded(async()=>{
   try{await change('startOvertime',{id:roomEntry.gate.open});await login();}
@@ -324,7 +362,7 @@ async function render(){
   $('shell').dataset.taskPage=['tasks','reviewQueue'].includes(section)?'yes':'no';
   paintNavigation();
   $('title').textContent=name;$('crumb').textContent=name;
-  $('subtitle').textContent={wiki:'Tautan dokumen kerja yang dibagikan tim.',agenda:'Jadwal payout dan tagihan berdasarkan tanggal jatuh tempo.',bookings:'Pembayaran customer, check-out, dan hak setiap mitra.',operating:'Mutasi rekening dari dokumen operasional pada periode terpilih.',attendance:'Kehadiran, jam pulang, dan durasi lembur.',tasks:'Proyek, tugas, dan perkembangan pekerjaan tim.',reviewQueue:'Tugas yang dikirim kepada Anda untuk diperiksa.',claims:'Pengajuan biaya hingga pembayaran.',home:primaryRole==='Karyawan'?'Absensi, tugas, dan pengajuan pribadi.':'Aktivitas perusahaan sesuai tanggung jawab Anda.',docs:'Dokumen dari draft hingga pembukuan.',sales:'Penjualan, faktur pelanggan, dan penerimaan piutang.',purchases:'Pembelian, tagihan pemasok, dan pembayaran utang.',cash:'Penerimaan, pengeluaran, transfer, dan pencairan QRIS.',approvals:'Periksa bukti dan pratinjau jurnal sebelum membukukan.',accounting:'Telusuri saldo hingga ke jurnal dan dokumen sumber.',reports:'Pantau rekening, jatuh tempo, dan periode pembukuan.',reconcile:'Cocokkan mutasi rekening koran dengan jurnal yang sudah dibukukan.',settings:'Perusahaan, akun Google, dan akses unit.'}[section];
+  $('subtitle').textContent={wiki:'Tautan dokumen kerja yang dibagikan tim.',agenda:'Jadwal payout dan tagihan berdasarkan tanggal jatuh tempo.',bookings:'Pembayaran customer, check-out, dan hak setiap mitra.',operating:'Mutasi rekening dari dokumen operasional pada periode terpilih.',attendance:'Kehadiran, jam pulang, dan durasi lembur.',tasks:'Proyek, tugas, dan perkembangan pekerjaan tim.',reviewQueue:'Tugas yang dikirim kepada Anda untuk diperiksa.',claims:'Pengajuan biaya hingga pembayaran.',home:primaryRole==='Karyawan'?'Absensi, tugas, dan pengajuan pribadi.':'Aktivitas perusahaan sesuai tanggung jawab Anda.',docs:'Dokumen dari draft hingga pembukuan.',sales:'Penjualan, faktur pelanggan, dan penerimaan piutang.',purchases:'Pembelian, tagihan pemasok, dan pembayaran utang.',cash:'Penerimaan, pengeluaran, transfer, dan pencairan QRIS.',approvals:'Periksa bukti dan pratinjau jurnal sebelum membukukan.',accounting:'Telusuri saldo hingga ke jurnal dan dokumen sumber.',reports:'Pantau rekening, jatuh tempo, dan periode pembukuan.',reconcile:'Cocokkan mutasi rekening koran dengan jurnal yang sudah dibukukan.',settings:'Perusahaan, akun karyawan, dan akses unit.'}[section];
   $('actions').innerHTML=writer()&&['home','docs','sales','purchases','cash'].includes(section)?button('+ Catat transaksi','new',section==='sales'?'CASH_SALE':section==='purchases'?'CASH_BUY':'OUT',''):isReport&&report==='accounts'&&has('fin.master')?button('Master keuangan','masters','',''):isReport&&report==='journal'&&has('fin.draft')?button('+ Buat Jurnal Manual','new','MANUAL',''):'';
   if(section==='wiki' && room.id!=='Viewer')$('actions').innerHTML=button('+ Tambah tautan','wikiEdit','','');
   if(section==='accounting' && report==='accounts' && ctx.canImportAccounts)$('actions').innerHTML+=button('Impor dari Accurate','accurateImport');
@@ -544,7 +582,7 @@ $('remindersLink').onclick=()=>guarded(async()=>{
   if(has('fin.read')){const q=await rpc('agenda',{summaryOnly:true});html+=agendaHome(q);}
   modal('Pengingat saya',html);
 },$('remindersLink'));
-$('profileBtn').onclick=()=>{if(ctx)modal('Profil saya',pair('Nama',ctx.profile.name)+pair('Akun Google',ctx.profile.email)+pair('Peran',profileRoles().join(', '))+pair('Zona waktu',ctx.timezone));};
+$('profileBtn').onclick=()=>{if(ctx)modal('Profil saya',pair('Nama',ctx.profile.name)+pair('Email login',ctx.profile.email)+pair('Peran',profileRoles().join(', '))+pair('Zona waktu',ctx.timezone));};
 let visibleTeam=[];
 function teamCards(d){
   if(!d.team?.length)return '';
@@ -1421,7 +1459,9 @@ function cmsHtml(data){
     // Unlinked sample records share the staff role. The registered person's name stays editable.
     const title=legacyStaff?roleName('Karyawan'):x.name;
     return '<div class="row"><div>'+pbtn(title,'cmsProfile',x.id)+'<small>'+esc([roleText,division].filter(Boolean).join(' · '))+'</small><small>'+
-      esc(x.email||'Belum terhubung ke Google')+' · '+(x.active?'Aktif':'Nonaktif')+'</small></div>'+
+      esc(x.email||'Email belum terhubung')+' · '+(x.active?'Aktif':'Nonaktif')+'</small></div>'+
+      (room?.id==='Owner' && x.email && x.id!==ctx.profile.id ? button('Ubah email','cmsCorrectEmail',x.id) : '')+
+      (room?.id==='Owner' && x.email && x.active ? button('Kirim undangan','cmsInvite',x.id) : '')+
       (!x.email?button('Hubungkan email','cmsLinkEmail',x.id):'')+button('Penugasan','cmsJobs',x.id)+'</div>';
   }).join('');
   return panel('Jam kerja & lembur',pair('Jam masuk standar',data.workStart||'Belum diatur')+pair('Jam pulang untuk mulai lembur',data.workEnd||'Belum diatur')+pair('Zona waktu',ctx.timezone)+button('Atur jam lembur','cmsSchedule','',''))+orgChartHtml(data)+panel('Perusahaan',pair(ctx.company,ctx.timezone)+button('Ubah perusahaan','cmsCompany'))+
@@ -1552,15 +1592,28 @@ async function workAction(a,id,el){
        (id==='account'?field('Kode akun',input('code','','text','required'))+field('Kelompok',choices('group',['ASET','KEWAJIBAN','EKUITAS','PENDAPATAN','HPP','BEBAN'])):
        field('Akun terkait',select('account',ctx.accounts.filter(a=>a.active&&!ctx.wallets.some(w=>w.account===a.id)&&!['A1104','A2101','A2102','A2181','A2182'].includes(a.id)&&(id!=='wallet'||a.group==='ASET')).map(a=>opt(a.id,accountName(a.id))).join('')))+
        (id==='wallet'?field('Jenis rekening',choices('walletKind',['KAS','BANK']))+field('Buku rekening',select('book',opt('OPS','Operasional')+opt('OTA','Booking OTA'))):field('Arah transaksi',select('direction',opt('OUT','Pengeluaran')+opt('IN','Penerimaan'))))),{base:{kind:id}});
+    case 'cmsCorrectEmail':{
+      const employee=cms.users.find(person=>person.id===id);
+      return oform('Ubah email · '+employee.name,'configure',
+        pair('Email saat ini',employee.email)+field('Email baru',input('email','','email','required maxlength="180"'))+
+        '<p class="hint">Setelah disimpan, gunakan Kirim undangan untuk mengirim tautan ke alamat baru.</p>',
+        {base:{kind:'correctEmail',user:id,previous:employee.email},submitLabel:'Simpan email'});
+    }
+    case 'cmsInvite':{
+      const label=el.textContent;
+      el.textContent='Mengirim…';
+      try { return await rpc('inviteEmployee',{id}); }
+      finally { el.textContent=label; }
+    }
     case 'cmsProfile':return cmsForm('profile',id);
     case 'cmsDivision':return cmsForm('division',id);
     case 'cmsOutlet':return cmsForm('outlet',id);
     case 'cmsRole':return cmsForm('role',id);
     case 'cmsCompany':return cmsForm('company');
     case 'cmsSchedule':return cmsForm('schedule');
-    case 'cmsLinkEmail':return oform('Hubungkan profil lama','configure',field('Email Google (Gmail atau email kerja)',input('email','','email','required')),{base:{kind:'linkEmail',user:id}});
+    case 'cmsLinkEmail':return oform('Hubungkan profil lama','configure',field('Email login',input('email','','email','required')),{base:{kind:'linkEmail',user:id}});
     case 'cmsNewEmployee':return oform('Daftarkan karyawan','configure',
-      field('Nama lengkap',input('name','','text','required maxlength="100"'))+field('Email Google (Gmail atau email kerja)',input('email','','email','required maxlength="180"'))+
+      field('Nama lengkap',input('name','','text','required maxlength="100"'))+field('Email login',input('email','','email','required maxlength="180"'))+
       orgSelect(cms,'','Pilih jabatan atau atur peran sendiri')+field('Divisi',select('division',options(cms.divisions)))+field('Unit kerja',select('outlet',options(cms.outlets.filter(o=>o.active))))+
       field('Peran',select('role',cms.roles.map(role=>opt(role.id,roleLabel(role.id,role.name),'Karyawan')).join('')))+
       '<label class="checks gap"><input type="checkbox" name="companyWide"> Akses lintas unit untuk jabatan ini</label>',{base:{kind:'employee'}});
@@ -1786,6 +1839,10 @@ if(client){
    const uid=s?.user.id;
    if(uid && uid===sessionToken)return;
    signedOut('');
-   if(uid){sessionToken=uid;login();}
+   if(uid){
+     sessionToken=uid;
+     if (_event !== 'INITIAL_SESSION') roomPreference('');
+     login();
+   }
  }));
 }else $('gateText').textContent='Isi URL dan publishable key Supabase di .env.local, lalu jalankan ulang aplikasi.';

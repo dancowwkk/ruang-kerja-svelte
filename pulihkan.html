@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pulihkan akun Ruang Kerja</title>
+<style>body{max-width:28rem;margin:10vh auto;padding:1rem;font:1rem/1.5 system-ui;color:#192319}label,input,button{display:block}input,button{box-sizing:border-box;padding:.7rem;margin:.5rem 0 1rem;width:100%;font:inherit}button{background:#c4f34a;border:0;border-radius:.5rem;cursor:pointer}</style>
+<h1>Pulihkan akun Ruang Kerja</h1>
+<form id="request" hidden><label>Email akun<input name="email" type="email" required autocomplete="email"></label><button>Kirim tautan pemulihan</button></form>
+<form id="change" hidden><p id="account"></p><label>Password baru<input name="password" type="password" minlength="12" required autocomplete="new-password"></label><button>Simpan password baru</button></form>
+<p role="status" id="message">Memeriksa sesi…</p><a href="/">Kembali ke Ruang Kerja</a>
+<script type="module">
+import {client} from './src/supabase.js';
+const request=document.querySelector('#request'), change=document.querySelector('#change'), message=document.querySelector('#message');
+if(!client) {request.hidden=true;message.textContent='Konfigurasi Supabase belum tersedia.';}
+else {
+  let accountId;
+  let saved = false;
+  client.auth.onAuthStateChange((event, session) => {
+    const user = session?.user;
+    const active = Boolean(user?.email && !user.is_anonymous);
+    if (accountId !== user?.id || event === 'INITIAL_SESSION') {
+      saved = false;
+      change.reset();
+      message.textContent = '';
+    }
+    accountId = user?.id;
+    request.hidden = active;
+    change.hidden = !active || saved;
+    document.querySelector('#account').textContent = active ? 'Akun: ' + user.email : '';
+    if (!active && event === 'INITIAL_SESSION') {
+      message.textContent = 'Belum ada sesi aktif. Buka tautan pemulihan terbaru di browser tempat kamu meminta tautan.';
+    }
+  });
+  request.onsubmit=async event=>{
+    event.preventDefault();
+    const button=request.querySelector('button');button.disabled=true;
+    try{
+      const {error}=await client.auth.resetPasswordForEmail(request.elements.email.value.trim(),{redirectTo:location.origin+'/pulihkan.html'});
+      if(error)throw error;
+      message.textContent='Buka tautan terbaru di email menggunakan browser yang sama.';
+    }catch(e){message.textContent=e.message;}finally{button.disabled=false;}
+  };
+  change.onsubmit=async event=>{
+    event.preventDefault();
+    const button=change.querySelector('button');button.disabled=true;
+    try{
+      const {error}=await client.auth.updateUser({password:change.elements.password.value});
+      if(error)throw error;
+      saved=true;change.reset();change.hidden=true;
+      message.textContent='Password tersimpan. Kembali ke Ruang Kerja untuk masuk.';
+    }catch(e){message.textContent=e.message;}finally{button.disabled=false;}
+  };
+}
+</script></html>
