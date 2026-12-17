@@ -1,0 +1,10 @@
+project_id = "ruang-kerja"
+[functions.ruang-kerja]
+verify_jwt = false
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/"]
+[auth.external.google]
+enabled = true
+client_id = "env(GOOGLE_CLIENT_ID)"
+secret = "env(GOOGLE_CLIENT_SECRET)"

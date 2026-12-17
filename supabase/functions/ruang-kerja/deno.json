@@ -1,0 +1,8 @@
+{
+  "imports": {
+    "postgres": "npm:postgres@3.4.7",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.120.1",
+    "fflate": "npm:fflate@0.8.4",
+    "@xmldom/xmldom": "npm:@xmldom/xmldom@0.9.12"
+  }
+}

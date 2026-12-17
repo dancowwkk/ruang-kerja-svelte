@@ -1,0 +1,4 @@
+<dialog id="noticeDialog" aria-labelledby="noticeTitle"><div class="dialog-head"><h2 id="noticeTitle">Notifikasi</h2><button id="noticeClose" type="button" class="plain" aria-label="Tutup notifikasi">×</button></div><p id="noticeStatus" role="status"></p><div id="noticeItems"></div><div class="buttons" id="noticePager"></div><button type="button" id="remindersLink" class="secondary">Lihat pengingat kerja</button></dialog>
+<dialog id="onlineDialog" aria-labelledby="onlineTitle"><div class="dialog-head"><h2 id="onlineTitle">Sedang online</h2><button type="button" class="plain" id="onlineClose" aria-label="Tutup">×</button></div><p id="onlineNote" role="status"></p><ul id="onlinePeople"></ul></dialog>
+<dialog id="dialog"><div class="dialog-head"><h2 id="dialogTitle">Detail</h2><button id="dismiss" class="plain" aria-label="Tutup">×</button></div><p id="dialogError" class="error" role="alert"></p><div id="dialogBody"></div></dialog>
+<div id="printArea"></div>

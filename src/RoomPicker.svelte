@@ -1,0 +1,2 @@
+<script>import {rooms} from "./stores.js";</script>
+<section id="roomPicker" hidden><div class="brand-icon rk-badge"><span class="rk-mark" aria-hidden="true"></span></div><h1>Pilih ruang kerja</h1><p id="roomName"></p><div id="roomCards">{#each $rooms as r (r.id)}<button class="room-card" data-tone={r.tone} data-room={r.id}><strong>{r.label}</strong><span aria-hidden="true">→</span></button>{/each}</div><p id="roomStatus" role="status"></p><button id="roomLogout" class="secondary">Keluar akun</button></section>
